@@ -68,7 +68,18 @@ def test_load_config_from_environment(tmp_path):
     assert cfg.subscriptions == {"a@example.com": ("notice",)}
     assert cfg.max_pages == 3
     assert cfg.dry_run is True
+    assert cfg.fetch_detail is False
     assert cfg.state_file.name == "crawler_state.json"
+
+
+def test_load_config_reads_fetch_detail_switch():
+    env = {
+        "CONTROL_EMAIL": "ctrl@gmail.com",
+        "CONTROL_PASS": "app-pass",
+        "CRAWLER_SUBSCRIPTIONS": '{"a@example.com": ["notice"]}',
+        "CRAWLER_FETCH_DETAIL": "true",
+    }
+    assert load_config(env=env).fetch_detail is True
 
 
 def test_load_config_requires_subscriptions():

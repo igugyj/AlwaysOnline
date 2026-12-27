@@ -69,7 +69,7 @@ def run_once(
     new_articles = [
         article for article in collected if article.url not in seen_urls
     ]
-    if new_articles:
+    if new_articles and config.fetch_detail:
         new_articles = enrich_articles(fetcher, new_articles)
 
     deliveries: list[Delivery] = []

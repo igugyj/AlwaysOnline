@@ -134,7 +134,8 @@ def run_once(
         if items:
             new_by_module[module.key] = items
 
-    new_by_module = _enrich_new_articles(new_by_module, fetcher)
+    if config.fetch_detail:
+        new_by_module = _enrich_new_articles(new_by_module, fetcher)
     deliveries = _build_deliveries(config.subscriptions, new_by_module)
 
     log.info(

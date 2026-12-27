@@ -135,7 +135,8 @@ CRAWLER_SUBSCRIPTIONS='{"alice@example.com": ["notice", "teaching", "cma"], "bob
 - 两个爬虫的通用行为一致：
   - 首次运行会把采集到的现有通知当作新通知发送给对应订阅者；发送成功后才写入状态。
   - 首次运行没有匹配订阅者时不发信，但仍把已采集通知记入状态，避免以后新增订阅时补发历史通知。
-  - 之后只发送状态中不存在的新 URL；新通知（包括首次运行采集到的通知）抓详情补全；详情页失败不阻断发信，保留列表中的标题和日期。
+  - 之后只发送状态中不存在的新 URL。
+  - 默认不访问通知链接的详情页，直接使用列表页的标题和日期；设置 `CRAWLER_FETCH_DETAIL=true` 后才会抓详情页补全标题、日期和摘要，单篇详情页失败不阻断发信。
   - 所有收件人发送成功后才推进对应状态文件；发送失败则保留旧状态，下次重试。
   - `CRAWLER_DRY_RUN=true` 只打印预览，不发信也不写状态。
 
@@ -154,9 +155,9 @@ CRAWLER_SUBSCRIPTIONS='{"alice@example.com": ["notice", "teaching", "cma"], "bob
 
 - 每轮合并首页栏目和专属列表页，并按 URL 去重。
 - 只接受 `*.cuit.edu.cn` 上的文章链接；学科竞赛与创新创业训练计划首页没有 `panel-body` 包裹时，解析器会兼容相邻兄弟节点结构。
-- 新通知抓详情页补全标题、日期和摘要。
+- 默认只抓首页栏目和列表页；设置 `CRAWLER_FETCH_DETAIL=true` 后才对新通知抓详情页补全标题、日期和摘要。
 - 邮件主题：`[Web_Crawler] 教务处新通知（YYYY-MM-DD，N 条）`。
-- 可选配置：`CRAWLER_MAX_PAGES`（默认 2）、`CRAWLER_MAX_SEEN`（每模块状态上限，默认 5000）、`CRAWLER_STATE_FILE`（默认 `crawler_state.json`）、`CRAWLER_TIMEOUT`（默认 20 秒）。
+- 可选配置：`CRAWLER_MAX_PAGES`（默认 2）、`CRAWLER_MAX_SEEN`（每模块状态上限，默认 5000）、`CRAWLER_STATE_FILE`（默认 `crawler_state.json`）、`CRAWLER_FETCH_DETAIL`（默认 `false`）、`CRAWLER_TIMEOUT`（默认 20 秒）。
 
 运行：
 
@@ -172,12 +173,12 @@ PYTHONPATH=src uv run python -m web_crawler
 
 - 总数接口：`GET /GZBM/paste.do?template=homeload.htm&ggmc=`。
 - 列表接口：`POST /GZBM/paste.do?template=loadIndexArticle.htm`，表单字段 `start`、`limit`、`ggmc=`，每页 16 条，最多抓 `CMA_MAX_PAGES` 页（默认 10）；末页空 `li` 自动跳过。
-- 详情页：`GET /cms/preview/article.do?id=<id>`，只对新增通知（首次运行视为全部新增）抓详情；取第一个 `h1` 为标题、第二个 `h1` 为发布日期时间、`div.zw_top_top_neirong` 为摘要。
+- 默认不访问详情页，直接使用列表页的标题和日期；设置 `CRAWLER_FETCH_DETAIL=true` 后才对新增通知（首次运行视为全部新增）请求 `GET /cms/preview/article.do?id=<id>`，取第一个 `h1` 为标题、第二个 `h1` 为发布日期时间、`div.zw_top_top_neirong` 为摘要。
 - 链接规范化为 `http://zp.cmatec.cn/cms/preview/article.do?id=<id>`，按 URL 去重。
 - 邮件主题：`[Web_Crawler] 气象人才招聘新通知（YYYY-MM-DD，N 条）`。
 - 邮件主题和邮件内日期使用 UTC+8。
 
-可选配置：`CMA_MAX_PAGES`（默认 10）、`CMA_STATE_FILE`（默认 `cma_state.json`）；共享配置 `CRAWLER_MAX_SEEN`、`CRAWLER_DRY_RUN`、`CRAWLER_TIMEOUT`、`LOG_LEVEL`。
+可选配置：`CMA_MAX_PAGES`（默认 10）、`CMA_STATE_FILE`（默认 `cma_state.json`）；共享配置 `CRAWLER_FETCH_DETAIL`（默认 `false`）、`CRAWLER_MAX_SEEN`、`CRAWLER_DRY_RUN`、`CRAWLER_TIMEOUT`、`LOG_LEVEL`。
 
 运行：
 
@@ -229,6 +230,7 @@ cp .env.example .env
 | `CRAWLER_MAX_SEEN` | `5000` | 爬虫每个模块状态保留文章数上限 |
 | `CRAWLER_STATE_FILE` | `crawler_state.json` | 教务处爬虫状态文件 |
 | `CRAWLER_DRY_RUN` | `false` | 爬虫：`true` 时不发信也不写状态 |
+| `CRAWLER_FETCH_DETAIL` | `false` | 爬虫：是否抓取详情页补全标题、日期和摘要 |
 | `CRAWLER_TIMEOUT` | `20` | 爬虫 HTTP 超时秒数 |
 | `CMA_MAX_PAGES` | `10` | 气象人才爬虫最多翻页数 |
 | `CMA_STATE_FILE` | `cma_state.json` | 气象人才爬虫状态文件 |
@@ -399,9 +401,9 @@ Gmail 不能用登录密码做 SMTP/IMAP 认证，必须使用应用密码。若
 
 检查目标收件人在 `CRAWLER_SUBSCRIPTIONS` 中是否订阅了对应模块 key（教务处用 `notice` / `teaching` / `competition` / `innovation`，气象人才用 `cma`），以及对应状态文件是否已记录该 URL。日志中邮箱会脱敏显示，可结合发送记录排查。
 
-**气象人才爬虫详情页失败**
+**爬虫详情页失败**
 
-详情页失败只记录警告，邮件仍会使用列表页的标题和日期发送，不阻断整轮任务。
+默认不抓取详情页。启用 `CRAWLER_FETCH_DETAIL=true` 后，详情页失败只记录警告，邮件仍会使用列表页的标题和日期发送，不阻断整轮任务。
 
 **日志里看不到完整邮箱**
 

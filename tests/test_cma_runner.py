@@ -127,6 +127,7 @@ def make_config(
     *,
     dry_run: bool = False,
     max_pages: int = 10,
+    fetch_detail: bool = False,
 ) -> CmaCrawlerConfig:
     if subscriptions is None:
         subscriptions = {"alice@example.com": ("cma",)}
@@ -139,6 +140,7 @@ def make_config(
         max_pages=max_pages,
         state_file=tmp_path / "cma_state.json",
         dry_run=dry_run,
+        fetch_detail=fetch_detail,
     )
 
 
@@ -150,7 +152,9 @@ def _seen_urls(tmp_path: Path) -> set[str]:
     return set(data["seen"]["cma"])
 
 
-def test_first_run_sends_existing_notices_with_details(tmp_path):
+def test_first_run_sends_existing_notices_without_detail_fetch_by_default(
+    tmp_path,
+):
     site = FakeCmaSite()
     site.add_base(3)
     fetcher = FakeCmaFetcher(site)
@@ -177,10 +181,7 @@ def test_first_run_sends_existing_notices_with_details(tmp_path):
         "历史通知2",
         "历史通知1",
     ]
-    assert fetcher.text_requests[0] == COUNT_URL
-    assert {request for request in fetcher.text_requests[1:]} == {
-        item["url"] for item in site.items
-    }
+    assert fetcher.text_requests == [COUNT_URL]
     assert len(_seen_urls(tmp_path)) == 3
 
     second_fetcher = FakeCmaFetcher(site)
@@ -198,6 +199,31 @@ def test_first_run_sends_existing_notices_with_details(tmp_path):
     assert second_fetcher.text_requests == [COUNT_URL]
 
 
+def test_new_notice_without_detail_fetch_uses_list_fields(tmp_path):
+    site = FakeCmaSite()
+    site.add_base(2)
+    cfg = make_config(tmp_path)
+    run_once(cfg, fetcher=FakeCmaFetcher(site), mailer=FakeMailer(), now=NOW)
+
+    new_item = site.add(
+        "详情页完整标题",
+        published="2026-12-26",
+        summary="详情页摘要",
+        list_title="列表页标题...",
+    )
+    fetcher = FakeCmaFetcher(site)
+    mailer = FakeMailer()
+    outcome = run_once(cfg, fetcher=fetcher, mailer=mailer, now=NOW)
+
+    assert len(outcome.new_articles) == 1
+    article = outcome.new_articles[0]
+    assert article.title == "列表页标题..."
+    assert article.published.isoformat() == "2026-12-26"
+    assert article.summary == ""
+    assert fetcher.text_requests == [COUNT_URL]
+    assert new_item["url"] in _seen_urls(tmp_path)
+
+
 def test_new_notice_fetches_detail_and_routes_only_cma_subscribers(tmp_path):
     site = FakeCmaSite()
     site.add_base(2)
@@ -207,6 +233,7 @@ def test_new_notice_fetches_detail_and_routes_only_cma_subscribers(tmp_path):
             "alice@example.com": ("cma",),
             "bob@example.com": ("notice",),
         },
+        fetch_detail=True,
     )
     run_once(cfg, fetcher=FakeCmaFetcher(site), mailer=FakeMailer(), now=NOW)
 
@@ -265,8 +292,7 @@ def test_pagination_uses_start_limit_and_skips_empty_li(tmp_path):
         (LIST_URL, {"start": "0", "limit": "16", "ggmc": ""}),
         (LIST_URL, {"start": "16", "limit": "16", "ggmc": ""}),
     ]
-    assert fetcher.text_requests[0] == COUNT_URL
-    assert len(fetcher.text_requests) == 18
+    assert fetcher.text_requests == [COUNT_URL]
 
 
 def test_max_pages_caps_list_requests(tmp_path):
@@ -392,7 +418,7 @@ def test_partial_recipient_failure_keeps_state_unchanged(tmp_path):
 def test_detail_failure_does_not_block_email(tmp_path):
     site = FakeCmaSite()
     site.add_base(1)
-    cfg = make_config(tmp_path)
+    cfg = make_config(tmp_path, fetch_detail=True)
     run_once(cfg, fetcher=FakeCmaFetcher(site), mailer=FakeMailer(), now=NOW)
 
     new_item = site.add(

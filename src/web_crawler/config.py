@@ -26,6 +26,7 @@ class CrawlerConfig:
     max_seen: int = 5000
     state_file: Path = Path("crawler_state.json")
     dry_run: bool = False
+    fetch_detail: bool = False
     timeout_seconds: float = 20.0
     log_level: str = "INFO"
 
@@ -45,6 +46,7 @@ def load_config(env: Mapping[str, str] | None = None) -> CrawlerConfig:
         max_seen=env_int(values, "CRAWLER_MAX_SEEN", 5000, minimum=1),
         state_file=Path(env_str(values, "CRAWLER_STATE_FILE", "crawler_state.json")),
         dry_run=env_bool(values, "CRAWLER_DRY_RUN", False),
+        fetch_detail=env_bool(values, "CRAWLER_FETCH_DETAIL", False),
         timeout_seconds=env_float(values, "CRAWLER_TIMEOUT", 20.0, minimum=1.0),
         log_level=env_str(values, "LOG_LEVEL", "INFO"),
     )

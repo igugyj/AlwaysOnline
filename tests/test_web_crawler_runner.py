@@ -153,6 +153,7 @@ def make_config(
     subscriptions: dict[str, tuple[str, ...]] | None = None,
     *,
     dry_run: bool = False,
+    fetch_detail: bool = False,
 ) -> CrawlerConfig:
     return CrawlerConfig(
         control_email="ctrl@gmail.com",
@@ -166,6 +167,7 @@ def make_config(
         },
         state_file=tmp_path / "crawler_state.json",
         dry_run=dry_run,
+        fetch_detail=fetch_detail,
     )
 
 
@@ -206,10 +208,13 @@ def test_first_run_sends_all_modules_to_matching_subscribers(tmp_path):
     assert set(by_recipient["alice@example.com"]) == {"notice", "teaching"}
     assert set(by_recipient["bob@example.com"]) == {"competition", "innovation"}
     assert outcome.state_saved is True
+    detail_urls = {
+        item["url"] for items in site.items.values() for item in items
+    }
+    assert not detail_urls.intersection(fetcher.requested)
     for module_key, items in site.items.items():
         for item in items:
             assert item["url"] in _seen_urls(tmp_path, module_key)
-            assert item["url"] in fetcher.requested
 
     second_fetcher = FakeFetcher(site)
     second = FakeMailer()
@@ -264,7 +269,11 @@ def test_routes_new_articles_only_to_matching_recipients(tmp_path):
 def test_homepage_only_new_article_is_enriched_from_detail(tmp_path):
     site = FakeSite()
     site.add_base()
-    cfg = make_config(tmp_path, {"alice@example.com": ("notice",)})
+    cfg = make_config(
+        tmp_path,
+        {"alice@example.com": ("notice",)},
+        fetch_detail=True,
+    )
     run_once(cfg, fetcher=FakeFetcher(site), mailer=FakeMailer(), now=NOW)
 
     site.add(
@@ -290,6 +299,31 @@ def test_homepage_only_new_article_is_enriched_from_detail(tmp_path):
     assert article.published.isoformat() == "2026-12-25"
     assert article.summary == "这是摘要"
     assert any("/info/1161/" in url and url.endswith(".htm") for url in fetcher.requested)
+
+
+def test_new_article_without_detail_fetch_uses_list_fields(tmp_path):
+    site = FakeSite()
+    site.add_base()
+    cfg = make_config(tmp_path, {"alice@example.com": ("notice",)})
+    run_once(cfg, fetcher=FakeFetcher(site), mailer=FakeMailer(), now=NOW)
+
+    url = site.add(
+        "notice",
+        "列表标题",
+        full_title="详情页完整标题",
+        summary="详情页摘要",
+    )
+    fetcher = FakeFetcher(site)
+    mailer = FakeMailer()
+    run_once(cfg, fetcher=fetcher, mailer=mailer, now=NOW)
+
+    assert len(mailer.calls) == 1
+    _, groups = mailer.calls[0]
+    article = groups["notice"][0]
+    assert article.title == "列表标题"
+    assert article.summary == ""
+    assert url not in fetcher.requested
+    assert url in _seen_urls(tmp_path, "notice")
 
 
 def test_first_run_marks_unsubscribed_modules_seen_without_email(tmp_path):

@@ -66,6 +66,7 @@ def test_cma_load_config_defaults_and_filters_subscriptions(tmp_path):
     assert cfg.max_seen == 5000
     assert cfg.state_file == Path("cma_state.json")
     assert cfg.dry_run is False
+    assert cfg.fetch_detail is False
 
 
 def test_cma_load_config_reads_cma_specific_env(tmp_path):
@@ -77,6 +78,7 @@ def test_cma_load_config_reads_cma_specific_env(tmp_path):
             CRAWLER_MAX_SEEN="50",
             CRAWLER_TIMEOUT="12.5",
             CRAWLER_DRY_RUN="true",
+            CRAWLER_FETCH_DETAIL="true",
             LOG_LEVEL="DEBUG",
         )
     )
@@ -85,6 +87,7 @@ def test_cma_load_config_reads_cma_specific_env(tmp_path):
     assert cfg.max_seen == 50
     assert cfg.timeout_seconds == 12.5
     assert cfg.dry_run is True
+    assert cfg.fetch_detail is True
     assert cfg.log_level == "DEBUG"
 
 
@@ -97,6 +100,8 @@ def test_cma_and_jwc_defaults_are_independent():
     assert jwc.state_file == Path("crawler_state.json")
     assert cma.max_pages == 10
     assert jwc.max_pages == 2
+    assert cma.fetch_detail is False
+    assert jwc.fetch_detail is False
     assert cma.state_file != jwc.state_file
 
 
