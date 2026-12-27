@@ -5,7 +5,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest
 
-from utils import describe_active
+from keepalive.domain import describe_active
 
 
 @pytest.mark.parametrize(

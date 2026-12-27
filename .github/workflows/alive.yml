@@ -44,7 +44,7 @@ jobs:
         run: uv sync --frozen
 
       - name: Run business logic
-        run: uv run python src/main.py
+        run: PYTHONPATH=src uv run python -m keepalive
 
       - name: Commit state
         run: |

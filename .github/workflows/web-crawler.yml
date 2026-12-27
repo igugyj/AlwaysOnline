@@ -1,0 +1,78 @@
+name: web-crawler
+
+on:
+  schedule:
+    - cron: "0 0,12 * * *"      # UTC 00:00 / 12:00，即北京时间 08:00 / 20:00
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-crawler
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      CONTROL_EMAIL: ${{ secrets.CONTROL_EMAIL }}
+      CONTROL_PASS: ${{ secrets.CONTROL_PASS }}
+      SMTP_HOST: ${{ vars.SMTP_HOST }}
+      SMTP_PORT: ${{ vars.SMTP_PORT }}
+      CRAWLER_SUBSCRIPTIONS: ${{ secrets.CRAWLER_SUBSCRIPTIONS }}
+      CRAWLER_STATE_FILE: crawler_state.json
+      CRAWLER_MAX_PAGES: "2"
+      CRAWLER_DRY_RUN: "false"
+      CMA_STATE_FILE: cma_state.json
+      CMA_MAX_PAGES: "10"
+      LOG_LEVEL: INFO
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run JWC web crawler
+        run: PYTHONPATH=src uv run python -m web_crawler
+
+      - name: Run CMA crawler
+        if: ${{ !cancelled() }}
+        run: PYTHONPATH=src uv run python -m cma_crawler
+
+      - name: Commit crawler state
+        if: ${{ !cancelled() }}
+        run: |
+          files=""
+          [ -f crawler_state.json ] && files="$files crawler_state.json"
+          [ -f cma_state.json ] && files="$files cma_state.json"
+          if [ -z "$files" ]; then
+            echo "No crawler state files to commit"
+            exit 0
+          fi
+          git config user.name "Web_Crawler"
+          git config user.email "web-crawler@users.noreply.github.com"
+          git add $files
+          if git diff --cached --quiet; then
+            echo "No crawler state changes"
+            exit 0
+          fi
+          git commit -m "update crawler state"
+          branch="$(git branch --show-current)"
+          for attempt in 1 2 3; do
+            if git push; then
+              exit 0
+            fi
+            sleep 5
+            git pull --rebase origin "$branch"
+          done
+          exit 1

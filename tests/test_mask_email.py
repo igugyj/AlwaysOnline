@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest
 
-from utils import mask_email
+from common.email import mask_email
 
 
 @pytest.mark.parametrize(

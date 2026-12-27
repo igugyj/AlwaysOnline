@@ -12,25 +12,22 @@ sys.stdout.reconfigure(errors="replace")
 from email.message import EmailMessage  # noqa: E402
 from email.utils import make_msgid  # noqa: E402
 
-from config import (  # noqa: E402
-    CONTROL_EMAIL,
-    CONTROL_PASS,
-    WHITELIST,
-)
-from mailer import _open_smtp  # noqa: E402
+from common.smtp import open_smtp  # noqa: E402
+from keepalive.config import load_config  # noqa: E402
 
-if not WHITELIST:
+config = load_config()
+if not config.whitelist:
     print("Whitelist is empty, please configure WHITELIST_EMAILS")
     sys.exit(1)
 
 msg = EmailMessage()
-msg["From"] = CONTROL_EMAIL
-msg["To"] = WHITELIST[0]
+msg["From"] = config.control_email
+msg["To"] = config.whitelist[0]
 msg["Subject"] = "[PROBE] SMTP connectivity test"
-msg["Message-ID"] = make_msgid(domain=CONTROL_EMAIL.split("@")[-1])
+msg["Message-ID"] = make_msgid(domain=config.control_email.split("@")[-1])
 msg.set_content("If you see this, SMTP is working.")
 
-with _open_smtp() as smtp:
-    smtp.login(CONTROL_EMAIL, CONTROL_PASS)
+with open_smtp(config.smtp_host, config.smtp_port) as smtp:
+    smtp.login(config.control_email, config.control_pass)
     smtp.send_message(msg)
-print("Sent to", WHITELIST[0])
+print("Sent to", config.whitelist[0])

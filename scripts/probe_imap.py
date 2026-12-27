@@ -13,8 +13,9 @@ import email  # noqa: E402
 import imaplib  # noqa: E402
 from email.header import decode_header  # noqa: E402
 
-from config import CONTROL_EMAIL, CONTROL_PASS, IMAP_HOST, IMAP_PORT  # noqa: E402
+from keepalive.config import load_config  # noqa: E402
 
+config = load_config()
 imaplib.Commands["ID"] = ("NONAUTH", "AUTH", "SELECTED")
 
 
@@ -27,8 +28,8 @@ def dec(raw):
     )
 
 
-imap = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
-imap.login(CONTROL_EMAIL, CONTROL_PASS)
+imap = imaplib.IMAP4_SSL(config.imap_host, config.imap_port)
+imap.login(config.control_email, config.control_pass)
 try:
     imap._simple_command("ID", '("name" "probe" "version" "0.1")')
     imap._untagged_response("OK", [None], "ID")

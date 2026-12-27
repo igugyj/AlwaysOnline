@@ -7,10 +7,11 @@ import imaplib
 import logging
 from datetime import timedelta
 from email.header import decode_header
-from email.utils import parsedate_to_datetime, parseaddr
+from email.utils import parseaddr, parsedate_to_datetime
 
-from config import CONTROL_EMAIL, CONTROL_PASS, IMAP_HOST, IMAP_PORT
-from utils import now_utc, parse_iso
+from common.time import now_utc, parse_iso
+
+from .config import KeepAliveConfig
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +41,9 @@ def _send_id(imap: imaplib.IMAP4_SSL) -> None:
         log.debug("Failed to send IMAP ID (ignorable): %s", e)
 
 
-def fetch_new_mails(last_ping_at_iso: str | None) -> list[dict]:
+def fetch_new_mails(
+    config: KeepAliveConfig, last_ping_at_iso: str | None
+) -> list[dict]:
     """返回 last_ping_at 之后到达的收件箱邮件列表。"""
     since_dt = parse_iso(last_ping_at_iso)
     if since_dt is None:
@@ -49,9 +52,9 @@ def fetch_new_mails(last_ping_at_iso: str | None) -> list[dict]:
     since_str = (since_dt - timedelta(days=1)).strftime("%d-%b-%Y")
 
     results: list[dict] = []
-    imap = imaplib.IMAP4_SSL(IMAP_HOST, IMAP_PORT)
+    imap = imaplib.IMAP4_SSL(config.imap_host, config.imap_port)
     try:
-        imap.login(CONTROL_EMAIL, CONTROL_PASS)
+        imap.login(config.control_email, config.control_pass)
         _send_id(imap)
         imap.select("INBOX")
         typ, data = imap.search(None, f'(SINCE "{since_str}")')
