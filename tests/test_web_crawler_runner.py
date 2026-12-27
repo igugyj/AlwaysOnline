@@ -1,4 +1,4 @@
-"""爬虫主流程测试：基线、模块路由、失败重试和 dry-run。"""
+"""爬虫主流程测试：首次运行、模块路由、失败重试和 dry-run。"""
 
 from __future__ import annotations
 
@@ -177,30 +177,51 @@ def _seen_urls(tmp_path: Path, module_key: str) -> set[str]:
     return set(data["seen"][module_key])
 
 
-def test_first_run_is_baseline_and_does_not_send(tmp_path):
+def test_first_run_sends_all_modules_to_matching_subscribers(tmp_path):
     site = FakeSite()
     site.add_base()
+    fetcher = FakeFetcher(site)
     mailer = FakeMailer()
     outcome = run_once(
         make_config(tmp_path),
-        fetcher=FakeFetcher(site),
+        fetcher=fetcher,
         mailer=mailer,
         now=NOW,
     )
 
-    assert mailer.calls == []
-    assert outcome.baseline_modules == ("notice", "teaching", "competition", "innovation")
+    assert outcome.baseline_modules == (
+        "notice",
+        "teaching",
+        "competition",
+        "innovation",
+    )
+    assert set(outcome.new_by_module) == {
+        "notice",
+        "teaching",
+        "competition",
+        "innovation",
+    }
+    assert len(mailer.calls) == 2
+    by_recipient = dict(mailer.calls)
+    assert set(by_recipient["alice@example.com"]) == {"notice", "teaching"}
+    assert set(by_recipient["bob@example.com"]) == {"competition", "innovation"}
     assert outcome.state_saved is True
-    assert len(_seen_urls(tmp_path, "notice")) == 1
+    for module_key, items in site.items.items():
+        for item in items:
+            assert item["url"] in _seen_urls(tmp_path, module_key)
+            assert item["url"] in fetcher.requested
 
+    second_fetcher = FakeFetcher(site)
     second = FakeMailer()
     outcome2 = run_once(
         make_config(tmp_path),
-        fetcher=FakeFetcher(site),
+        fetcher=second_fetcher,
         mailer=second,
         now=NOW,
     )
     assert second.calls == []
+    assert outcome2.baseline_modules == ()
+    assert outcome2.new_by_module == {}
     assert outcome2.state_saved is False
 
 
@@ -271,6 +292,29 @@ def test_homepage_only_new_article_is_enriched_from_detail(tmp_path):
     assert any("/info/1161/" in url and url.endswith(".htm") for url in fetcher.requested)
 
 
+def test_first_run_marks_unsubscribed_modules_seen_without_email(tmp_path):
+    site = FakeSite()
+    site.add_base()
+    cfg = make_config(tmp_path, {"alice@example.com": ("notice",)})
+    mailer = FakeMailer()
+    outcome = run_once(
+        cfg,
+        fetcher=FakeFetcher(site),
+        mailer=mailer,
+        now=NOW,
+    )
+
+    assert len(mailer.calls) == 1
+    recipient, groups = mailer.calls[0]
+    assert recipient == "alice@example.com"
+    assert set(groups) == {"notice"}
+    assert len(outcome.deliveries) == 1
+    assert outcome.state_saved is True
+    for module_key, items in site.items.items():
+        for item in items:
+            assert item["url"] in _seen_urls(tmp_path, module_key)
+
+
 def test_unsubscribed_module_new_article_is_marked_seen_without_email(tmp_path):
     site = FakeSite()
     site.add_base()
@@ -314,10 +358,18 @@ def test_dry_run_neither_sends_nor_writes_state(tmp_path):
     site.add_base()
     cfg = make_config(tmp_path, dry_run=True)
     mailer = FakeMailer()
+    fetcher = FakeFetcher(site)
 
-    outcome = run_once(cfg, fetcher=FakeFetcher(site), mailer=mailer, now=NOW)
+    outcome = run_once(cfg, fetcher=fetcher, mailer=mailer, now=NOW)
 
     assert mailer.calls == []
+    assert len(outcome.deliveries) == 2
+    assert set(outcome.new_by_module) == {
+        "notice",
+        "teaching",
+        "competition",
+        "innovation",
+    }
     assert outcome.state_saved is False
     assert not (tmp_path / "crawler_state.json").exists()
     assert isinstance(outcome, RunOutcome)

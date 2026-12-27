@@ -207,7 +207,7 @@ def test_shared_subscription_sends_separate_jwc_and_cma_emails(tmp_path):
     cma_site = FakeCmaSite()
     cma_site.add("历史气象通知")
 
-    # 首次运行分别建基线
+    # 首次运行会发送现有通知并完成初始化
     run_jwc_once(
         jwc_cfg,
         fetcher=FakeJwcFetcher(jwc_site),

@@ -133,9 +133,9 @@ CRAWLER_SUBSCRIPTIONS='{"alice@example.com": ["notice", "teaching", "cma"], "bob
 - 未知模块会启动报错；模块列表会去重，空列表表示该邮箱暂不接收。
 - 发件人均为 `Web_Crawler <CONTROL_EMAIL>`，复用 `CONTROL_EMAIL`、`CONTROL_PASS`、`SMTP_HOST`、`SMTP_PORT`。
 - 两个爬虫的通用行为一致：
-  - 首次运行只初始化基线，不发送历史通知。
-  - 之后只发送状态中不存在的新 URL；新文章才抓详情补全。
-  - 单篇详情页失败不阻断发信，保留列表中的标题和日期。
+  - 首次运行会把采集到的现有通知当作新通知发送给对应订阅者；发送成功后才写入状态。
+  - 首次运行没有匹配订阅者时不发信，但仍把已采集通知记入状态，避免以后新增订阅时补发历史通知。
+  - 之后只发送状态中不存在的新 URL；新通知（包括首次运行采集到的通知）抓详情补全；详情页失败不阻断发信，保留列表中的标题和日期。
   - 所有收件人发送成功后才推进对应状态文件；发送失败则保留旧状态，下次重试。
   - `CRAWLER_DRY_RUN=true` 只打印预览，不发信也不写状态。
 
@@ -172,7 +172,7 @@ PYTHONPATH=src uv run python -m web_crawler
 
 - 总数接口：`GET /GZBM/paste.do?template=homeload.htm&ggmc=`。
 - 列表接口：`POST /GZBM/paste.do?template=loadIndexArticle.htm`，表单字段 `start`、`limit`、`ggmc=`，每页 16 条，最多抓 `CMA_MAX_PAGES` 页（默认 10）；末页空 `li` 自动跳过。
-- 详情页：`GET /cms/preview/article.do?id=<id>`，只对新增通知抓详情；取第一个 `h1` 为标题、第二个 `h1` 为发布日期时间、`div.zw_top_top_neirong` 为摘要。
+- 详情页：`GET /cms/preview/article.do?id=<id>`，只对新增通知（首次运行视为全部新增）抓详情；取第一个 `h1` 为标题、第二个 `h1` 为发布日期时间、`div.zw_top_top_neirong` 为摘要。
 - 链接规范化为 `http://zp.cmatec.cn/cms/preview/article.do?id=<id>`，按 URL 去重。
 - 邮件主题：`[Web_Crawler] 气象人才招聘新通知（YYYY-MM-DD，N 条）`。
 - 邮件主题和邮件内日期使用 UTC+8。
@@ -373,7 +373,7 @@ PYTHONPATH=src uv run python -m cma_crawler
 - `crawler_state.json` 的模块 key 为 `notice`、`teaching`、`competition`、`innovation`。
 - `cma_state.json` 的模块 key 只有 `cma`。
 - `seen[模块][URL] = 首次发现 UTC 时间`；每个模块保留最近 `CRAWLER_MAX_SEEN` 条。
-- 状态文件由对应工作流自动提交，不要手动删除，否则下次运行会重新建立基线。
+- 状态文件由对应工作流自动提交，不要手动删除，否则下次运行会把当前已有通知重新当作新通知发送。
 
 ---
 
@@ -391,9 +391,9 @@ Gmail 不能用登录密码做 SMTP/IMAP 认证，必须使用应用密码。若
 
 目标文件中必须恰好各出现一次 `<!-- alive_start -->` 和 `<!-- alive_end -->`，且顺序正确；缺失、重复或顺序反了会直接报错，不写文件。
 
-**爬虫第一次运行为什么不发信**
+**爬虫第一次运行会发信吗**
 
-首次运行只初始化基线，把当前已有通知记入状态文件；之后的新 URL 才会触发邮件。这是预期行为。
+会。首次运行会把当前抓取范围内的全部通知补全详情后发给匹配订阅者，并在全部发送成功后写入状态文件。若没有匹配订阅者则不发送邮件，但仍记录为已见；状态文件被删除或缺失时，下次运行同样会重新发送当前通知。
 
 **爬虫有新通知但没收到邮件**
 

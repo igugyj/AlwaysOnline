@@ -53,6 +53,8 @@ def test_subject_contains_date_and_count_in_cst():
 def test_plain_and_html_escape_content_and_include_only_groups():
     content = _content()
     assert "通知 <script>alert(1)</script>" in content.plain
+    assert "原文：https://jwc.cuit.edu.cn/info/1161/1.htm" in content.plain
+    assert '<a href="https://jwc.cuit.edu.cn/info/1161/1.htm">' in content.html
     assert "<script>alert(1)</script>" not in content.html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in content.html
     assert "摘要 &amp; 内容" in content.html

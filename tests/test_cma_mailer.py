@@ -62,6 +62,8 @@ def test_cma_subject_contains_date_and_count_in_cst():
 def test_plain_and_html_escape_content():
     content = _content()
     assert "通知 <script>alert(1)</script>" in content.plain
+    assert "原文：http://zp.cmatec.cn/cms/preview/article.do?id=101" in content.plain
+    assert '<a href="http://zp.cmatec.cn/cms/preview/article.do?id=101">' in content.html
     assert "<script>alert(1)</script>" not in content.html
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in content.html
     assert "摘要 &amp; 内容" in content.html

@@ -119,19 +119,13 @@ def run_once(
     state = load_state(config.state_file)
     timestamp = now.astimezone(timezone.utc).isoformat()
 
-    baseline_modules: list[str] = []
-    for module in MODULES:
-        if module.key not in state["seen"]:
-            state["seen"][module.key] = {
-                article.url: timestamp for article in collected[module.key]
-            }
-            baseline_modules.append(module.key)
+    baseline_modules = [
+        module.key for module in MODULES if module.key not in state["seen"]
+    ]
 
     new_by_module: dict[str, list[Article]] = {}
     for module in MODULES:
-        if module.key in baseline_modules:
-            continue
-        seen_urls = state["seen"][module.key]
+        seen_urls = state["seen"].get(module.key, {})
         items = [
             article
             for article in collected[module.key]
@@ -153,7 +147,11 @@ def run_once(
 
     if config.dry_run:
         for module_key in baseline_modules:
-            log.info("[DRY-RUN] Would initialize baseline for module %s", module_key)
+            log.info(
+                "[DRY-RUN] First run for module %s: %d notice(s) treated as new",
+                module_key,
+                len(new_by_module.get(module_key, [])),
+            )
         for delivery in deliveries:
             content = render_email(delivery.recipient, delivery.groups, now)
             log.info(
@@ -162,7 +160,7 @@ def run_once(
                 content.subject,
                 content.plain,
             )
-        if not deliveries and not baseline_modules:
+        if not deliveries:
             log.info("[DRY-RUN] No matching new notices; no email would be sent")
         return RunOutcome(
             baseline_modules=tuple(baseline_modules),
@@ -175,10 +173,10 @@ def run_once(
     if deliveries:
         for delivery in deliveries:
             mailer.send(delivery.recipient, delivery.groups, now)
-        _record_new(state, new_by_module, timestamp)
-    elif new_by_module:
-        # 新通知所属模块当前无人订阅：不发信，但下一次运行不再算“新”。
-        _record_new(state, new_by_module, timestamp)
+    # 新通知所属模块当前无人订阅时也记录已见，下一次运行不再算“新”。
+    for module_key in baseline_modules:
+        state["seen"].setdefault(module_key, {})
+    _record_new(state, new_by_module, timestamp)
 
     changed = bool(baseline_modules or new_by_module)
     if prune_state(state, config.max_seen):

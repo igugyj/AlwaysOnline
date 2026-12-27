@@ -65,18 +65,12 @@ def run_once(
     timestamp = current.astimezone(timezone.utc).isoformat()
 
     baseline = MODULE_KEY not in state["seen"]
-    if baseline:
-        state["seen"][MODULE_KEY] = {
-            article.url: timestamp for article in collected
-        }
-        new_articles: list[Article] = []
-    else:
-        seen_urls = state["seen"][MODULE_KEY]
-        new_articles = [
-            article for article in collected if article.url not in seen_urls
-        ]
-        if new_articles:
-            new_articles = enrich_articles(fetcher, new_articles)
+    seen_urls = state["seen"].get(MODULE_KEY, {})
+    new_articles = [
+        article for article in collected if article.url not in seen_urls
+    ]
+    if new_articles:
+        new_articles = enrich_articles(fetcher, new_articles)
 
     deliveries: list[Delivery] = []
     if new_articles:
@@ -101,8 +95,9 @@ def run_once(
     if config.dry_run:
         if baseline:
             log.info(
-                "[DRY-RUN] Would initialize baseline with %d notice(s)",
-                len(collected),
+                "[DRY-RUN] First run for module %s: %d notice(s) treated as new",
+                MODULE_KEY,
+                len(new_articles),
             )
         for delivery in deliveries:
             content = render_email(delivery.recipient, delivery.groups, current)
@@ -112,7 +107,7 @@ def run_once(
                 content.subject,
                 content.plain,
             )
-        if not deliveries and not baseline:
+        if not deliveries:
             log.info(
                 "[DRY-RUN] No matching new notices; no email would be sent"
             )
@@ -127,10 +122,8 @@ def run_once(
     if deliveries:
         for delivery in deliveries:
             mailer.send(delivery.recipient, delivery.groups, current)
-        _record_new(state, new_articles, timestamp)
-    elif new_articles:
-        # 当前无人订阅 cma：不发信，但记录已见，避免后续补发历史通知。
-        _record_new(state, new_articles, timestamp)
+    # 无人订阅 cma 时同样记录已见，避免后续新增订阅后补发历史通知。
+    _record_new(state, new_articles, timestamp)
 
     changed = baseline or bool(new_articles)
     if prune_state(state, config.max_seen):

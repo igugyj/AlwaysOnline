@@ -1,4 +1,4 @@
-"""气象人才爬虫主流程测试：基线、分页、详情、失败和 dry-run。"""
+"""气象人才爬虫主流程测试：首次运行、分页、详情、失败和 dry-run。"""
 
 from __future__ import annotations
 
@@ -150,7 +150,7 @@ def _seen_urls(tmp_path: Path) -> set[str]:
     return set(data["seen"]["cma"])
 
 
-def test_first_run_is_baseline_no_email_no_detail_fetch(tmp_path):
+def test_first_run_sends_existing_notices_with_details(tmp_path):
     site = FakeCmaSite()
     site.add_base(3)
     fetcher = FakeCmaFetcher(site)
@@ -165,11 +165,22 @@ def test_first_run_is_baseline_no_email_no_detail_fetch(tmp_path):
 
     assert isinstance(outcome, RunOutcome)
     assert outcome.baseline is True
-    assert outcome.new_articles == ()
-    assert outcome.deliveries == ()
+    assert len(outcome.new_articles) == 3
+    assert len(outcome.deliveries) == 1
     assert outcome.state_saved is True
-    assert mailer.calls == []
-    assert fetcher.text_requests == [COUNT_URL]
+    assert len(mailer.calls) == 1
+    recipient, groups, sent_at = mailer.calls[0]
+    assert recipient == "alice@example.com"
+    assert sent_at == NOW
+    assert [item.title for item in groups["cma"]] == [
+        "历史通知3",
+        "历史通知2",
+        "历史通知1",
+    ]
+    assert fetcher.text_requests[0] == COUNT_URL
+    assert {request for request in fetcher.text_requests[1:]} == {
+        item["url"] for item in site.items
+    }
     assert len(_seen_urls(tmp_path)) == 3
 
     second_fetcher = FakeCmaFetcher(site)
@@ -181,6 +192,7 @@ def test_first_run_is_baseline_no_email_no_detail_fetch(tmp_path):
         now=NOW,
     )
     assert outcome2.baseline is False
+    assert outcome2.new_articles == ()
     assert outcome2.state_saved is False
     assert second_mailer.calls == []
     assert second_fetcher.text_requests == [COUNT_URL]
@@ -247,12 +259,14 @@ def test_pagination_uses_start_limit_and_skips_empty_li(tmp_path):
     )
 
     assert outcome.baseline is True
+    assert len(outcome.new_articles) == 17
     assert len(_seen_urls(tmp_path)) == 17
     assert fetcher.post_requests == [
         (LIST_URL, {"start": "0", "limit": "16", "ggmc": ""}),
         (LIST_URL, {"start": "16", "limit": "16", "ggmc": ""}),
     ]
-    assert fetcher.text_requests == [COUNT_URL]
+    assert fetcher.text_requests[0] == COUNT_URL
+    assert len(fetcher.text_requests) == 18
 
 
 def test_max_pages_caps_list_requests(tmp_path):
@@ -274,7 +288,9 @@ def test_max_pages_caps_list_requests(tmp_path):
     assert len(_seen_urls(tmp_path)) == 16
 
 
-def test_dry_run_baseline_does_not_send_or_write_state(tmp_path):
+def test_dry_run_first_run_previews_email_without_sending_or_writing_state(
+    tmp_path,
+):
     site = FakeCmaSite()
     site.add_base(2)
     mailer = FakeMailer()
@@ -286,6 +302,8 @@ def test_dry_run_baseline_does_not_send_or_write_state(tmp_path):
     )
 
     assert outcome.baseline is True
+    assert len(outcome.new_articles) == 2
+    assert len(outcome.deliveries) == 1
     assert outcome.state_saved is False
     assert mailer.calls == []
     assert not (tmp_path / "cma_state.json").exists()
@@ -392,6 +410,25 @@ def test_detail_failure_does_not_block_email(tmp_path):
     assert article.published.isoformat() == "2026-12-25"
     assert article.summary == ""
     assert new_item["url"] in _seen_urls(tmp_path)
+
+
+def test_first_run_without_subscribers_marks_seen_without_email(tmp_path):
+    site = FakeCmaSite()
+    site.add_base(2)
+    mailer = FakeMailer()
+    outcome = run_once(
+        make_config(tmp_path, {}),
+        fetcher=FakeCmaFetcher(site),
+        mailer=mailer,
+        now=NOW,
+    )
+
+    assert outcome.baseline is True
+    assert len(outcome.new_articles) == 2
+    assert outcome.deliveries == ()
+    assert mailer.calls == []
+    assert outcome.state_saved is True
+    assert len(_seen_urls(tmp_path)) == 2
 
 
 def test_unsubscribed_new_notice_is_marked_seen_without_email(tmp_path):
