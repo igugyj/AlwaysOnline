@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated_at": "2026-12-29T05:31:11.312597+00:00",
+  "updated_at": "2026-12-31T19:21:38.090934+00:00",
   "seen": {
     "notice": {
       "https://jwc.cuit.edu.cn/info/1161/3773.htm": "2026-12-27T08:21:42.576362+00:00",
@@ -46,7 +46,8 @@
       "https://jwc.cuit.edu.cn/info/1161/3369.htm": "2026-12-27T08:21:42.576362+00:00",
       "https://jwc.cuit.edu.cn/info/1161/3335.htm": "2026-12-27T08:21:42.576362+00:00",
       "https://jwc.cuit.edu.cn/info/1161/3333.htm": "2026-12-27T08:21:42.576362+00:00",
-      "https://jwc.cuit.edu.cn/info/1161/3334.htm": "2026-12-29T05:31:01.315943+00:00"
+      "https://jwc.cuit.edu.cn/info/1161/3334.htm": "2026-12-29T05:31:01.315943+00:00",
+      "https://jwc.cuit.edu.cn/info/1161/3321.htm": "2026-12-31T19:21:29.426525+00:00"
     },
     "teaching": {
       "https://jwc.cuit.edu.cn/info/1174/3771.htm": "2026-12-27T08:21:42.576362+00:00",
@@ -90,7 +91,8 @@
       "https://jwc.cuit.edu.cn/info/1172/3573.htm": "2026-12-27T08:21:42.576362+00:00",
       "https://jwc.cuit.edu.cn/info/1173/3572.htm": "2026-12-27T08:21:42.576362+00:00",
       "https://jwc.cuit.edu.cn/info/1171/3779.htm": "2026-12-28T21:53:20.137447+00:00",
-      "https://jwc.cuit.edu.cn/info/1173/3778.htm": "2026-12-28T21:53:20.137447+00:00"
+      "https://jwc.cuit.edu.cn/info/1173/3778.htm": "2026-12-28T21:53:20.137447+00:00",
+      "https://jwc.cuit.edu.cn/info/1171/3788.htm": "2026-12-31T19:21:29.426525+00:00"
     },
     "competition": {
       "https://jwc.cuit.edu.cn/info/1182/3682.htm": "2026-12-27T08:21:42.576362+00:00",
